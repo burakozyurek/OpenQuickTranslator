@@ -65,4 +65,9 @@ EOF
 # Ad-hoc sign so macOS allows running locally without Xcode provisioning
 codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1 || true
 
+# Clear any stale Accessibility TCC entry from a previous ad-hoc build so macOS prompts cleanly
+if command -v tccutil >/dev/null 2>&1; then
+  tccutil reset Accessibility com.burakozyurek.openquicktranslator >/dev/null 2>&1 || true
+fi
+
 echo "Build succeeded: ${APP_BUNDLE}"

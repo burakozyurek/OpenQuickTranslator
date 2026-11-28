@@ -1,16 +1,21 @@
 import Cocoa
 import CoreGraphics
 
-/// Global keyboard monitor using CGEventTap that triggers ONLY when the user
-/// presses the C key twice while holding Command (⌘) — or Control (⌃).
+/// Global keyboard monitor that triggers ONLY when the user presses the C key twice
+/// while holding Command (⌘) or Control (⌃).
+/// Uses CGEventTap when permitted, and falls back to NSEvent global+local monitors
+/// so Accessibility permission alone is sufficient on newer macOS versions.
 final class KeyboardMonitor {
-    private static let keyCodeC: Int64 = 8 // kVK_ANSI_C
+    private static let keyCodeC: UInt16 = 8 // kVK_ANSI_C
     private static let doublePressTimeout: TimeInterval = 0.7
 
     var onDoubleCopyPressed: (() -> Void)?
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+
     private var isCDown = false
     private var cPressCount = 0
     private var lastCPressTime: TimeInterval = 0
@@ -23,8 +28,24 @@ final class KeyboardMonitor {
 
     @discardableResult
     func start() -> Bool {
-        if eventTap != nil { return true }
+        if eventTap != nil || globalMonitor != nil {
+            return true
+        }
 
+        if startEventTap() {
+            return true
+        }
+
+        // Fallback: NSEvent global + local monitor works with Accessibility permission
+        // even when CGEventTap (.listenOnly) is blocked by Input Monitoring TCC.
+        if Self.ensureAccessibilityPermission(prompt: false) {
+            return startNSEventMonitors()
+        }
+
+        return false
+    }
+
+    private func startEventTap() -> Bool {
         let mask: CGEventMask =
             (1 << CGEventType.keyDown.rawValue) |
             (1 << CGEventType.keyUp.rawValue) |
@@ -42,7 +63,7 @@ final class KeyboardMonitor {
                     return Unmanaged.passUnretained(event)
                 }
                 let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
-                monitor.handleEvent(type: type, event: event)
+                monitor.handleCGEvent(type: type, event: event)
                 return Unmanaged.passUnretained(event)
             },
             userInfo: userInfo
@@ -59,6 +80,21 @@ final class KeyboardMonitor {
         return true
     }
 
+    private func startNSEventMonitors() -> Bool {
+        let mask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
+
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.handleNSEvent(event)
+        }
+
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.handleNSEvent(event)
+            return event
+        }
+
+        return globalMonitor != nil
+    }
+
     func stop() {
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
@@ -69,9 +105,17 @@ final class KeyboardMonitor {
             CFMachPortInvalidate(tap)
             eventTap = nil
         }
+        if let gm = globalMonitor {
+            NSEvent.removeMonitor(gm)
+            globalMonitor = nil
+        }
+        if let lm = localMonitor {
+            NSEvent.removeMonitor(lm)
+            localMonitor = nil
+        }
     }
 
-    private func handleEvent(type: CGEventType, event: CGEvent) {
+    private func handleCGEvent(type: CGEventType, event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -84,18 +128,49 @@ final class KeyboardMonitor {
 
         if type == .flagsChanged {
             if !isModifierHeld {
-                // Reset as soon as ⌘/⌃ is released so it only triggers when C is pressed twice while held
                 cPressCount = 0
             }
             return
         }
 
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
+        processKey(
+            isKeyDown: type == .keyDown,
+            isKeyUp: type == .keyUp,
+            keyCode: keyCode,
+            isRepeat: isRepeat,
+            isModifierHeld: isModifierHeld
+        )
+    }
+
+    private func handleNSEvent(_ event: NSEvent) {
+        let isModifierHeld = event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control)
+
+        if event.type == .flagsChanged {
+            if !isModifierHeld {
+                cPressCount = 0
+            }
+            return
+        }
+
+        let isKeyDown = event.type == .keyDown
+        let isKeyUp = event.type == .keyUp
+        guard isKeyDown || isKeyUp else { return }
+
+        processKey(
+            isKeyDown: isKeyDown,
+            isKeyUp: isKeyUp,
+            keyCode: event.keyCode,
+            isRepeat: isKeyDown ? event.isARepeat : false,
+            isModifierHeld: isModifierHeld
+        )
+    }
+
+    private func processKey(isKeyDown: Bool, isKeyUp: Bool, keyCode: UInt16, isRepeat: Bool, isModifierHeld: Bool) {
         if keyCode == Self.keyCodeC {
-            if type == .keyDown {
-                // Ignore OS key auto-repeat while C is held down
-                let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            if isKeyDown {
                 if isRepeat || isCDown { return }
                 isCDown = true
 
@@ -114,11 +189,10 @@ final class KeyboardMonitor {
                 } else {
                     cPressCount = 0
                 }
-            } else if type == .keyUp {
+            } else if isKeyUp {
                 isCDown = false
             }
-        } else if type == .keyDown {
-            // Any other key breaks the double-C sequence
+        } else if isKeyDown {
             cPressCount = 0
         }
     }
