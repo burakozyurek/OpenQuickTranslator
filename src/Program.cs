@@ -33,6 +33,7 @@ namespace QuickTranslateTR
             _llmSettings = LlmSettings.Load();
             _overlay = new OverlayWindow();
             _overlay.ExplainRequested += OnExplainRequested;
+            _overlay.SettingsRequested += (s, e) => OpenLlmSettingsDialog();
 
             _keyboardHook = new KeyboardHook();
             _keyboardHook.DoubleCtrlCPressed += OnDoubleCtrlCPressed;
@@ -52,7 +53,7 @@ namespace QuickTranslateTR
             translateNowItem.Click += (s, e) => TriggerTranslation();
             contextMenu.Items.Add(translateNowItem);
 
-            var llmSettingsItem = new Forms.ToolStripMenuItem("LLM API Settings...");
+            var llmSettingsItem = new Forms.ToolStripMenuItem("Settings...");
             llmSettingsItem.Click += (s, e) => OpenLlmSettingsDialog();
             contextMenu.Items.Add(llmSettingsItem);
 
@@ -63,6 +64,15 @@ namespace QuickTranslateTR
             };
             _startupMenuItem.Click += (s, e) => SetAutoStart(_startupMenuItem.Checked);
             contextMenu.Items.Add(_startupMenuItem);
+
+            var hideTrayItem = new Forms.ToolStripMenuItem("Hide System Tray Icon");
+            hideTrayItem.Click += (s, e) =>
+            {
+                _llmSettings.HideTrayIcon = true;
+                try { _llmSettings.Save(); } catch { }
+                _trayIcon.Visible = false;
+            };
+            contextMenu.Items.Add(hideTrayItem);
 
             contextMenu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -75,14 +85,17 @@ namespace QuickTranslateTR
                 Icon = CreateTrayIcon(),
                 Text = "QuickTranslate TR — Hold Ctrl and press C twice",
                 ContextMenuStrip = contextMenu,
-                Visible = true
+                Visible = !_llmSettings.HideTrayIcon
             };
 
-            _trayIcon.ShowBalloonTip(
-                2500,
-                "QuickTranslate TR is running",
-                "Select any text, hold Ctrl and press C twice to translate to Turkish.",
-                Forms.ToolTipIcon.Info);
+            if (_trayIcon.Visible)
+            {
+                _trayIcon.ShowBalloonTip(
+                    2500,
+                    "QuickTranslate TR is running",
+                    "Select any text, hold Ctrl and press C twice to translate to Turkish.",
+                    Forms.ToolTipIcon.Info);
+            }
         }
 
         private static Icon CreateTrayIcon()
@@ -178,8 +191,14 @@ namespace QuickTranslateTR
 
         private bool OpenLlmSettingsDialog()
         {
-            var dlg = new SettingsWindow(_llmSettings);
+            var dlg = new SettingsWindow(_llmSettings, IsAutoStartEnabled());
             bool? saved = dlg.ShowDialog();
+            _overlay.ResetDisplayTimer();
+            if (dlg.QuitRequested)
+            {
+                _wpfApp.Shutdown();
+                return false;
+            }
             if (saved == true && dlg.ResultSettings != null)
             {
                 _llmSettings = dlg.ResultSettings;
@@ -188,6 +207,10 @@ namespace QuickTranslateTR
                     _llmSettings.Save();
                 }
                 catch { }
+
+                SetAutoStart(dlg.ResultAutoStart);
+                _startupMenuItem.Checked = dlg.ResultAutoStart;
+                _trayIcon.Visible = !_llmSettings.HideTrayIcon;
                 return true;
             }
             return false;

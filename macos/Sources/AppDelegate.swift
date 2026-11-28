@@ -6,18 +6,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let keyboardMonitor = KeyboardMonitor()
     private lazy var overlay = OverlayWindowController()
 
+    private static let launchAgentLabel = "com.burakozyurek.openquicktranslator"
+
     private var llmSettings = LlmSettings.load()
     private var settingsWindowController: SettingsWindowController?
     private var statusItem: NSStatusItem?
     private var accessibilityMenuItem: NSMenuItem?
+    private var startAtLoginMenuItem: NSMenuItem?
+    private var accessibilityGranted = false
     private var activeTranslationToken = UUID()
     private var activeExplainToken = UUID()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setupMenuBar()
-
         overlay.onExplainRequested = { [weak self] translation in
             self?.handleExplainRequested(translation)
+        }
+        overlay.onSettingsRequested = { [weak self] in
+            self?.openSettingsWindow(onSaved: nil)
         }
 
         let trusted = KeyboardMonitor.ensureAccessibilityPermission(prompt: true)
@@ -29,9 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if trusted && keyboardMonitor.start() {
-            updateAccessibilityUI(granted: true)
+            accessibilityGranted = true
         } else {
-            updateAccessibilityUI(granted: false)
+            accessibilityGranted = false
             // Retry starting once the user grants or re-enables Accessibility permission
             Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
                 guard let self = self else {
@@ -39,9 +44,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 if KeyboardMonitor.ensureAccessibilityPermission(prompt: false) && self.keyboardMonitor.start() {
-                    self.updateAccessibilityUI(granted: true)
+                    self.accessibilityGranted = true
+                    self.syncMenuBarVisibility()
                     timer.invalidate()
                 }
+            }
+        }
+
+        syncMenuBarVisibility()
+    }
+
+    private func syncMenuBarVisibility() {
+        // Always show menu bar icon if Accessibility permission is still needed (TR!)
+        let shouldShow = !llmSettings.hideMenuBarIcon || !accessibilityGranted
+        if shouldShow {
+            if statusItem == nil {
+                setupMenuBar()
+            }
+            updateAccessibilityUI(granted: accessibilityGranted)
+            startAtLoginMenuItem?.state = isAutoStartEnabled() ? .on : .off
+        } else {
+            if let item = statusItem {
+                NSStatusBar.system.removeStatusItem(item)
+                statusItem = nil
+                accessibilityMenuItem = nil
+                startAtLoginMenuItem = nil
             }
         }
     }
@@ -68,9 +95,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         translateItem.target = self
         menu.addItem(translateItem)
 
-        let settingsItem = NSMenuItem(title: "LLM API Settings...", action: #selector(openSettingsMenuClicked), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: "Settings...", action: #selector(openSettingsMenuClicked), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleStartAtLoginMenuClicked), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = isAutoStartEnabled() ? .on : .off
+        menu.addItem(loginItem)
+        self.startAtLoginMenuItem = loginItem
+
+        let hideIconItem = NSMenuItem(title: "Hide Menu Bar Icon", action: #selector(hideMenuBarIconClicked), keyEquivalent: "")
+        hideIconItem.target = self
+        menu.addItem(hideIconItem)
 
         menu.addItem(.separator())
 
@@ -108,15 +145,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func toggleStartAtLoginMenuClicked() {
+        let next = !isAutoStartEnabled()
+        setAutoStart(next)
+        startAtLoginMenuItem?.state = isAutoStartEnabled() ? .on : .off
+    }
+
+    @objc private func hideMenuBarIconClicked() {
+        llmSettings.hideMenuBarIcon = true
+        llmSettings.save()
+        syncMenuBarVisibility()
+    }
+
     @objc private func quitClicked() {
         NSApp.terminate(nil)
     }
 
-    private func openSettingsWindow(onSaved: ((LlmSettings) -> Void)?) {
-        let controller = SettingsWindowController(current: llmSettings) { [weak self] updated in
-            self?.llmSettings = updated
-            onSaved?(updated)
+    private func launchAgentURL() -> URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return home
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(Self.launchAgentLabel).plist")
+    }
+
+    private func isAutoStartEnabled() -> Bool {
+        return FileManager.default.fileExists(atPath: launchAgentURL().path)
+    }
+
+    private func setAutoStart(_ enabled: Bool) {
+        let plistURL = launchAgentURL()
+        if enabled {
+            guard let execPath = Bundle.main.executablePath else { return }
+            let dir = plistURL.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+            let plist: [String: Any] = [
+                "Label": Self.launchAgentLabel,
+                "ProgramArguments": [execPath],
+                "RunAtLoad": true,
+                "KeepAlive": false
+            ]
+            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                try? data.write(to: plistURL, options: .atomic)
+            }
+        } else {
+            try? FileManager.default.removeItem(at: plistURL)
         }
+    }
+
+    private func openSettingsWindow(onSaved: ((LlmSettings) -> Void)?) {
+        let controller = SettingsWindowController(
+            current: llmSettings,
+            isAutoStartEnabled: isAutoStartEnabled(),
+            onSave: { [weak self] updated, autoStart in
+                guard let self = self else { return }
+                self.llmSettings = updated
+                self.setAutoStart(autoStart)
+                self.syncMenuBarVisibility()
+                self.overlay.resetDisplayTimer()
+                onSaved?(updated)
+            },
+            onQuit: {
+                NSApp.terminate(nil)
+            }
+        )
         self.settingsWindowController = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)

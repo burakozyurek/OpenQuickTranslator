@@ -12,6 +12,7 @@ namespace QuickTranslateTR
         public string CustomEndpoint { get; set; }
         public bool SendOriginalText { get; set; }
         public bool TranslateExplanation { get; set; }
+        public bool HideTrayIcon { get; set; }
 
         public LlmSettings()
         {
@@ -21,6 +22,7 @@ namespace QuickTranslateTR
             CustomEndpoint = string.Empty;
             SendOriginalText = true;
             TranslateExplanation = true;
+            HideTrayIcon = false;
         }
 
         public static string GetDefaultModel(string provider)

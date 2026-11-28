@@ -15,7 +15,8 @@ A lightweight, native **Windows** and **macOS** overlay translator that translat
 - **AI Explain button**: Click **Explain** in the overlay to get a concise explanation using your own LLM API key (**Gemini**, **OpenAI**, **Anthropic**, or any **OpenAI-Compatible** endpoint).
   - By default, sends only the **original text** to the LLM and **translates the explanation into Turkish** (both options are configurable in **LLM API Settings...**).
   - Automatically picks up `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` environment variables if no key is saved yet.
-- **Resizable modern dark overlay**: Appears near your cursor, stays within screen bounds on multi-monitor setups, supports **drag-to-resize**, **`−` / `+` zoom buttons**, **Copy**, **Pin**, **`Esc` to close**, and **click outside to close after 5 seconds**.
+- **Resizable modern dark overlay**: Appears near your cursor, stays within screen bounds on multi-monitor setups, supports **drag-to-resize**, **`−` / `+` zoom buttons**, **Copy**, **Pin**, **`⚙` Settings**, **`Esc` to close**, and **click outside to close after 5 seconds**.
+- **Auto-start & Stealth Tray/Menu Bar Mode**: Both **Windows** and **macOS** support **Start at Login / Start with Windows** and **Hide System Tray / Menu Bar Icon** (configurable from the tray/menu bar or `⚙` Settings in the overlay).
 
 ---
 

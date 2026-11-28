@@ -16,8 +16,12 @@ namespace QuickTranslateTR
         private readonly TextBox _endpointBox;
         private readonly ComboBox _inputModeCombo;
         private readonly CheckBox _translateExplanationCheck;
+        private readonly CheckBox _autoStartCheck;
+        private readonly CheckBox _hideTrayCheck;
 
         public LlmSettings ResultSettings { get; private set; }
+        public bool ResultAutoStart { get; private set; }
+        public bool QuitRequested { get; private set; }
 
         private static SolidColorBrush BrushFromHex(string hex)
         {
@@ -27,7 +31,7 @@ namespace QuickTranslateTR
             return brush;
         }
 
-        public SettingsWindow(LlmSettings current)
+        public SettingsWindow(LlmSettings current, bool isAutoStartEnabled)
         {
             Title = "QuickTranslate TR — LLM API Settings";
             Width = 440;
@@ -173,16 +177,60 @@ namespace QuickTranslateTR
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 12,
                 Foreground = BrushFromHex("#CDD6F4"),
-                Margin = new Thickness(0, 2, 0, 12)
+                Margin = new Thickness(0, 2, 0, 8)
             };
             panel.Children.Add(_translateExplanationCheck);
 
+            _autoStartCheck = new CheckBox
+            {
+                Content = "Start with Windows",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                Foreground = BrushFromHex("#CDD6F4"),
+                Margin = new Thickness(0, 2, 0, 6)
+            };
+            panel.Children.Add(_autoStartCheck);
+
+            _hideTrayCheck = new CheckBox
+            {
+                Content = "Hide system tray icon (use ⚙ in overlay to reopen Settings)",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                Foreground = BrushFromHex("#CDD6F4"),
+                Margin = new Thickness(0, 2, 0, 12)
+            };
+            panel.Children.Add(_hideTrayCheck);
+
             // Buttons
+            var buttonGrid = new Grid
+            {
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var quitBtn = new Button
+            {
+                Content = "Quit App",
+                Padding = new Thickness(10, 6, 10, 6),
+                Background = BrushFromHex("#3B2330"),
+                Foreground = BrushFromHex("#F38BA8"),
+                BorderThickness = new Thickness(0)
+            };
+            quitBtn.Click += (s, e) =>
+            {
+                QuitRequested = true;
+                DialogResult = false;
+                Close();
+            };
+            Grid.SetColumn(quitBtn, 0);
+            buttonGrid.Children.Add(quitBtn);
+
             var buttonRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 6, 0, 0)
+                HorizontalAlignment = HorizontalAlignment.Right
             };
 
             var cancelBtn = new Button
@@ -212,7 +260,9 @@ namespace QuickTranslateTR
 
             buttonRow.Children.Add(cancelBtn);
             buttonRow.Children.Add(saveBtn);
-            panel.Children.Add(buttonRow);
+            Grid.SetColumn(buttonRow, 2);
+            buttonGrid.Children.Add(buttonRow);
+            panel.Children.Add(buttonGrid);
 
             Content = panel;
 
@@ -234,6 +284,8 @@ namespace QuickTranslateTR
             bool sendOriginal = current == null || current.SendOriginalText;
             _inputModeCombo.SelectedIndex = sendOriginal ? 0 : 1;
             _translateExplanationCheck.IsChecked = current == null || current.TranslateExplanation;
+            _autoStartCheck.IsChecked = isAutoStartEnabled;
+            _hideTrayCheck.IsChecked = current != null && current.HideTrayIcon;
 
             UpdateEndpointVisibility();
 
@@ -282,8 +334,10 @@ namespace QuickTranslateTR
                 Model = model,
                 CustomEndpoint = _endpointBox.Text.Trim(),
                 SendOriginalText = _inputModeCombo.SelectedIndex == 0,
-                TranslateExplanation = _translateExplanationCheck.IsChecked == true
+                TranslateExplanation = _translateExplanationCheck.IsChecked == true,
+                HideTrayIcon = _hideTrayCheck.IsChecked == true
             };
+            ResultAutoStart = _autoStartCheck.IsChecked == true;
 
             DialogResult = true;
             Close();

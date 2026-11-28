@@ -10,32 +10,36 @@ final class SettingsWindowController: NSWindowController {
     private let endpointField = NSTextField()
     private let inputModePopup = NSPopUpButton()
     private let translateExpCheckbox = NSButton(checkboxWithTitle: "Translate LLM explanation into Turkish", target: nil, action: nil)
+    private let autoStartCheckbox = NSButton(checkboxWithTitle: "Start at Login", target: nil, action: nil)
+    private let hideMenuBarCheckbox = NSButton(checkboxWithTitle: "Hide menu bar icon (use ⚙ in overlay to reopen Settings)", target: nil, action: nil)
 
-    private var onSave: ((LlmSettings) -> Void)?
+    private var onSave: ((LlmSettings, Bool) -> Void)?
+    private var onQuit: (() -> Void)?
 
-    init(current: LlmSettings, onSave: @escaping (LlmSettings) -> Void) {
+    init(current: LlmSettings, isAutoStartEnabled: Bool, onSave: @escaping (LlmSettings, Bool) -> Void, onQuit: @escaping () -> Void) {
         self.onSave = onSave
+        self.onQuit = onQuit
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        win.title = "QuickTranslate TR — LLM API Settings"
+        win.title = "QuickTranslate TR — Settings"
         win.appearance = NSAppearance(named: .darkAqua)
         win.level = .floating
         win.center()
 
         super.init(window: win)
-        setupUI(current: current)
+        setupUI(current: current, isAutoStartEnabled: isAutoStartEnabled)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
     }
 
-    private func setupUI(current: LlmSettings) {
+    private func setupUI(current: LlmSettings, isAutoStartEnabled: Bool) {
         guard let contentView = window?.contentView else { return }
 
         let stack = NSStackView()
@@ -111,11 +115,20 @@ final class SettingsWindowController: NSWindowController {
         translateExpCheckbox.state = current.translateExplanation ? .on : .off
         stack.addArrangedSubview(translateExpCheckbox)
 
+        autoStartCheckbox.state = isAutoStartEnabled ? .on : .off
+        stack.addArrangedSubview(autoStartCheckbox)
+
+        hideMenuBarCheckbox.state = current.hideMenuBarIcon ? .on : .off
+        stack.addArrangedSubview(hideMenuBarCheckbox)
+
         // Buttons
         let btnRow = NSStackView()
         btnRow.orientation = .horizontal
         btnRow.spacing = 8
         btnRow.translatesAutoresizingMaskIntoConstraints = false
+
+        let quitBtn = NSButton(title: "Quit App", target: self, action: #selector(quitClicked))
+        quitBtn.bezelColor = .systemRed
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -127,6 +140,7 @@ final class SettingsWindowController: NSWindowController {
         saveBtn.keyEquivalent = "\r"
         saveBtn.bezelStyle = .rounded
 
+        btnRow.addArrangedSubview(quitBtn)
         btnRow.addArrangedSubview(spacer)
         btnRow.addArrangedSubview(cancelBtn)
         btnRow.addArrangedSubview(saveBtn)
@@ -167,6 +181,11 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
+    @objc private func quitClicked() {
+        window?.close()
+        onQuit?()
+    }
+
     @objc private func cancelClicked() {
         window?.close()
     }
@@ -183,10 +202,11 @@ final class SettingsWindowController: NSWindowController {
             model: model.isEmpty ? LlmSettings.defaultModel(for: provider) : model,
             customEndpoint: endpointField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
             sendOriginalText: inputModePopup.indexOfSelectedItem == 0,
-            translateExplanation: translateExpCheckbox.state == .on
+            translateExplanation: translateExpCheckbox.state == .on,
+            hideMenuBarIcon: hideMenuBarCheckbox.state == .on
         )
         updated.save()
-        onSave?(updated)
+        onSave?(updated, autoStartCheckbox.state == .on)
         window?.close()
     }
 }

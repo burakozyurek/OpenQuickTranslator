@@ -46,6 +46,7 @@ final class OverlayWindowController: NSObject {
     private static let zoomStep: CGFloat = 0.10
 
     var onExplainRequested: ((TranslationResult) -> Void)?
+    var onSettingsRequested: (() -> Void)?
 
     private let panel: OverlayPanel
     private let cardView = NSView()
@@ -59,6 +60,7 @@ final class OverlayWindowController: NSObject {
     private let explainBtn = NSButton()
     private let copyBtn = NSButton()
     private let pinBtn = NSButton()
+    private let settingsBtn = NSButton()
     private let closeBtn = NSButton()
 
     private let scrollView = NSScrollView()
@@ -173,9 +175,10 @@ final class OverlayWindowController: NSObject {
         explainBtn.isEnabled = false
         configureHeaderButton(copyBtn, title: "Copy", tooltip: "Copy translation", action: #selector(copyClicked))
         configureHeaderButton(pinBtn, title: "Pin", tooltip: "Keep overlay open", action: #selector(pinClicked))
+        configureHeaderButton(settingsBtn, title: "⚙", tooltip: "Settings (API key, Auto-start, Menu bar icon)", action: #selector(settingsClicked))
         configureHeaderButton(closeBtn, title: "✕", tooltip: "Close (Esc)", action: #selector(closeClicked))
 
-        let buttonStack = NSStackView(views: [smallerBtn, biggerBtn, explainBtn, copyBtn, pinBtn, closeBtn])
+        let buttonStack = NSStackView(views: [smallerBtn, biggerBtn, explainBtn, copyBtn, pinBtn, settingsBtn, closeBtn])
         buttonStack.orientation = .horizontal
         buttonStack.spacing = 4
         buttonStack.translatesAutoresizingMaskIntoConstraints = false
@@ -726,6 +729,11 @@ final class OverlayWindowController: NSObject {
     @objc private func pinClicked() {
         isPinned.toggle()
         pinBtn.title = isPinned ? "Pinned" : "Pin"
+    }
+
+    @objc private func settingsClicked() {
+        shownAt = Date()
+        onSettingsRequested?()
     }
 
     @objc private func closeClicked() {

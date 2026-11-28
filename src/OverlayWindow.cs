@@ -90,6 +90,7 @@ namespace QuickTranslateTR
         private readonly Button _explainButton;
         private readonly Button _copyButton;
         private readonly Button _pinButton;
+        private readonly Button _settingsButton;
 
         private readonly LowLevelMouseProc _mouseProc;
         private IntPtr _mouseHookId = IntPtr.Zero;
@@ -102,6 +103,7 @@ namespace QuickTranslateTR
         private double _zoomScale = 1.0;
 
         public event EventHandler<TranslationResult> ExplainRequested;
+        public event EventHandler SettingsRequested;
 
         private static SolidColorBrush BrushFromHex(string hex)
         {
@@ -246,6 +248,14 @@ namespace QuickTranslateTR
             _pinButton = CreateHeaderButton("Pin", "Keep overlay open when clicking outside");
             _pinButton.Click += (s, e) => TogglePin();
 
+            _settingsButton = CreateHeaderButton("⚙", "Settings (API key, Auto-start, Tray icon)");
+            _settingsButton.Click += (s, e) =>
+            {
+                _shownUtc = DateTime.UtcNow;
+                var handler = SettingsRequested;
+                if (handler != null) handler(this, EventArgs.Empty);
+            };
+
             var closeButton = CreateHeaderButton("✕", "Close (Esc)");
             closeButton.Click += (s, e) => HideOverlay();
 
@@ -254,6 +264,7 @@ namespace QuickTranslateTR
             buttonRow.Children.Add(_explainButton);
             buttonRow.Children.Add(_copyButton);
             buttonRow.Children.Add(_pinButton);
+            buttonRow.Children.Add(_settingsButton);
             buttonRow.Children.Add(closeButton);
             Grid.SetColumn(buttonRow, 2);
             headerGrid.Children.Add(buttonRow);

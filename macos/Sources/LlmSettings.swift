@@ -7,6 +7,7 @@ struct LlmSettings: Codable {
     var customEndpoint: String
     var sendOriginalText: Bool
     var translateExplanation: Bool
+    var hideMenuBarIcon: Bool
 
     init(
         provider: String = "Gemini",
@@ -14,7 +15,8 @@ struct LlmSettings: Codable {
         model: String = LlmSettings.defaultModel(for: "Gemini"),
         customEndpoint: String = "",
         sendOriginalText: Bool = true,
-        translateExplanation: Bool = true
+        translateExplanation: Bool = true,
+        hideMenuBarIcon: Bool = false
     ) {
         self.provider = provider
         self.apiKey = apiKey
@@ -22,6 +24,19 @@ struct LlmSettings: Codable {
         self.customEndpoint = customEndpoint
         self.sendOriginalText = sendOriginalText
         self.translateExplanation = translateExplanation
+        self.hideMenuBarIcon = hideMenuBarIcon
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let prov = try c.decodeIfPresent(String.self, forKey: .provider) ?? "Gemini"
+        self.provider = prov
+        self.apiKey = try c.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
+        self.model = try c.decodeIfPresent(String.self, forKey: .model) ?? Self.defaultModel(for: prov)
+        self.customEndpoint = try c.decodeIfPresent(String.self, forKey: .customEndpoint) ?? ""
+        self.sendOriginalText = try c.decodeIfPresent(Bool.self, forKey: .sendOriginalText) ?? true
+        self.translateExplanation = try c.decodeIfPresent(Bool.self, forKey: .translateExplanation) ?? true
+        self.hideMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .hideMenuBarIcon) ?? false
     }
 
     var hasApiKey: Bool {
