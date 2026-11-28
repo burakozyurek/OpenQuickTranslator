@@ -1,0 +1,48 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build QuickTranslateTR.exe
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Verify executable
+        shell: powershell
+        run: |
+          if (-not (Test-Path .\QuickTranslateTR.exe)) {
+            throw "QuickTranslateTR.exe was not created."
+          }
+          Get-Item .\QuickTranslateTR.exe | Select-Object Name, Length
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: OpenQuickTranslator ${{ github.ref_name }}
+          files: QuickTranslateTR.exe
+          body: |
+            ## OpenQuickTranslator ${{ github.ref_name }}
+
+            Ready-to-use standalone Windows overlay translator (**no installation or external runtime required**).
+
+            ### Highlights
+            - **Strict `Ctrl + C + C` trigger**: Hold `Ctrl` and press `C` twice to translate copied text into Turkish.
+            - **Smart routing**: Uses **Tureng** (with Google Dictionary fallback + one-click **Open on Tureng ↗** link) for single words with grouped alternative meanings, and **Google Translate** for multi-word text.
+            - **Biology, Medical & Physiology emphasis**: Highlights matching terminology with a distinct accent border, category badge, and prioritized meaning cards.
+            - **AI Explain button**: Generate explanations via Gemini, OpenAI, Anthropic, or any OpenAI-compatible API key (configurable via **Tray icon → LLM API Settings...**).
+            - **Resizable overlay**: Drag edges/corner or use **`−` / `+`** buttons to scale; closes on outside click after 5 seconds (or immediately with `Esc`).
+
+            ### How to Run
+            Download **`QuickTranslateTR.exe`** below and double-click it to start in the system tray.
