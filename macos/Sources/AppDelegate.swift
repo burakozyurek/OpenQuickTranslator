@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var llmSettings = LlmSettings.load()
     private var settingsWindowController: SettingsWindowController?
     private var statusItem: NSStatusItem?
+    private var accessibilityMenuItem: NSMenuItem?
     private var activeTranslationToken = UUID()
     private var activeExplainToken = UUID()
 
@@ -27,13 +28,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        if trusted {
-            keyboardMonitor.start()
+        if trusted && keyboardMonitor.start() {
+            updateAccessibilityUI(granted: true)
         } else {
-            // Retry starting once the user grants Accessibility permission
+            updateAccessibilityUI(granted: false)
+            // Retry starting once the user grants or re-enables Accessibility permission
             Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
-                if KeyboardMonitor.ensureAccessibilityPermission(prompt: false) {
-                    self?.keyboardMonitor.start()
+                guard let self = self else {
+                    timer.invalidate()
+                    return
+                }
+                if KeyboardMonitor.ensureAccessibilityPermission(prompt: false) && self.keyboardMonitor.start() {
+                    self.updateAccessibilityUI(granted: true)
                     timer.invalidate()
                 }
             }
@@ -50,6 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let header = NSMenuItem(title: "QuickTranslate TR (Hold ⌘ + press C twice)", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
+
+        let accessStatus = NSMenuItem(title: "Accessibility: Checking...", action: #selector(openAccessibilitySettings), keyEquivalent: "")
+        accessStatus.target = self
+        menu.addItem(accessStatus)
+        self.accessibilityMenuItem = accessStatus
+
         menu.addItem(.separator())
 
         let translateItem = NSMenuItem(title: "Translate Clipboard Now", action: #selector(translateClipboardMenuClicked), keyEquivalent: "t")
@@ -60,10 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let accessItem = NSMenuItem(title: "Open Accessibility Settings...", action: #selector(openAccessibilitySettings), keyEquivalent: "")
-        accessItem.target = self
-        menu.addItem(accessItem)
-
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit", action: #selector(quitClicked), keyEquivalent: "q")
@@ -72,6 +80,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         item.menu = menu
         self.statusItem = item
+    }
+
+    private func updateAccessibilityUI(granted: Bool) {
+        if granted {
+            statusItem?.button?.title = "TR"
+            statusItem?.button?.toolTip = "QuickTranslate TR — Hold ⌘ and press C twice"
+            accessibilityMenuItem?.title = "Accessibility: Active ✓"
+        } else {
+            statusItem?.button?.title = "TR!"
+            statusItem?.button?.toolTip = "QuickTranslate TR — Accessibility permission needed (click to open Settings)"
+            accessibilityMenuItem?.title = "Accessibility: Permission Needed (Click to Fix)"
+        }
     }
 
     @objc private func translateClipboardMenuClicked() {

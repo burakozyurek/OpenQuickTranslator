@@ -62,7 +62,8 @@ Requires **macOS 12+** and Apple's **Xcode Command Line Tools** (`swiftc`).
    ```bash
    open macos/QuickTranslateTR.app
    ```
-5. **Grant Accessibility Permission**: On first launch, macOS prompts for **Accessibility** permission so the global `⌘ + C + C` shortcut can be detected across apps. Enable **QuickTranslateTR** in **System Settings → Privacy & Security → Accessibility** (you can also open it directly from the `TR` menu bar icon → **Open Accessibility Settings...**).
+5. **Grant Accessibility Permission**: On first launch, macOS prompts for **Accessibility** permission so the global `⌘ + C + C` shortcut can be detected across apps. Enable **QuickTranslateTR** in **System Settings → Privacy & Security → Accessibility** (the menu bar shows `TR!` if permission is needed, and `TR` when active).
+   > **Note after rebuilding**: Because `./macos/build.sh` ad-hoc signs the app, rebuilding changes the binary signature. If `⌘ + C + C` stops responding after an update, remove `QuickTranslateTR` (with `−`) and re-add it in **System Settings → Privacy & Security → Accessibility**.
 
 ---
 

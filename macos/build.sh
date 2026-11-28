@@ -10,6 +10,9 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 echo "Building ${APP_NAME}.app for macOS..."
 
+# Stop any running instance before replacing the app bundle
+pkill -x "${APP_NAME}" >/dev/null 2>&1 || true
+
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
