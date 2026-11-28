@@ -3,6 +3,8 @@
 *.pdb
 bin/
 obj/
+macos/*.app/
+macos/*.zip
 
 # Local test & user settings files
 selftest_output.txt
@@ -13,3 +15,4 @@ settings.json
 .vscode/
 Thumbs.db
 desktop.ini
+.DS_Store

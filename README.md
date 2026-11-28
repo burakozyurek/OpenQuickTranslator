@@ -1,30 +1,75 @@
-# QuickTranslate TR
+# OpenQuickTranslator (QuickTranslate TR)
 
-A lightweight, native Windows overlay translator that translates copied text into Turkish when you **hold `Ctrl` and press `C` twice**.
+A lightweight, native **Windows** and **macOS** overlay translator that translates copied text into Turkish when you press **`C` twice while holding `Ctrl` (Windows) or `⌘` / `⌃` (macOS)**.
 
 ## Features
 
-- **Strict `Ctrl + C + C` trigger**: Uses a low-level Windows keyboard hook (`WH_KEYBOARD_LL`). Normal single `Ctrl + C` copy operations are untouched; releasing `Ctrl` or pressing another key resets the sequence.
-- **Smart routing**:
-  - **Single word** → Queries **Tureng** (`tureng.com`) and lists other possible meanings grouped by category/part of speech. If Tureng presents a Cloudflare browser verification challenge to automated HTTP requests, it automatically falls back to Google Dictionary meanings and provides a one-click **Open on Tureng ↗** link in the overlay.
-  - **Multi-word text** → Translates via **Google Translate** into Turkish.
-- **Biology / Medical / Physiology emphasis**: Highlights translations belonging to Biology, Medical, or Physiology with a distinct accent border, badge, and prioritized meaning cards.
-- **AI Explain button**: Click **Explain** in the overlay to get a concise Turkish explanation of the word or sentence (meaning, nuance, usage, and example) using your own LLM API key (**Gemini**, **OpenAI**, **Anthropic**, or any **OpenAI-Compatible** endpoint). Configure your key via **Tray icon → LLM API Settings...** (or automatically via `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` environment variables).
-- **Modern dark overlay**: Appears near your mouse cursor, stays within screen bounds on multi-monitor setups, supports **Explain**, **Copy**, **Pin**, **Esc**, and **click outside to dismiss after 5 seconds**.
-- **System tray app**: Runs quietly in the Windows notification area with a right-click menu (**Translate Clipboard Now**, **LLM API Settings...**, **Start with Windows**, **Exit**).
+- **Strict double-copy trigger**:
+  - **Windows**: Hold `Ctrl` and press `C` twice (`WH_KEYBOARD_LL`).
+  - **macOS**: Hold `⌘` (Command) — or `⌃` (Control) — and press `C` twice (`CGEventTap`).
+  - Normal single copy (`Ctrl + C` / `⌘ + C`) works untouched; releasing the modifier or pressing another key resets the sequence.
+- **Smart translation routing**:
+  - **Single word** → Queries **Tureng** (`tureng.com`) and lists alternative Turkish meanings grouped by category/part of speech. If Tureng presents a Cloudflare browser verification challenge, it automatically falls back to Google Dictionary meanings and shows a one-click **Open on Tureng ↗** button.
+  - **More than one word** → Translates into Turkish via **Google Translate**.
+- **Biology / Medical / Physiology emphasis**: Highlights translations belonging to Biology, Medical, or Physiology with an emerald accent border, category badge, and prioritized meaning cards.
+- **AI Explain button**: Click **Explain** in the overlay to get a concise explanation using your own LLM API key (**Gemini**, **OpenAI**, **Anthropic**, or any **OpenAI-Compatible** endpoint).
+  - By default, sends only the **original text** to the LLM and **translates the explanation into Turkish** (both options are configurable in **LLM API Settings...**).
+  - Automatically picks up `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` environment variables if no key is saved yet.
+- **Resizable modern dark overlay**: Appears near your cursor, stays within screen bounds on multi-monitor setups, supports **drag-to-resize**, **`−` / `+` zoom buttons**, **Copy**, **Pin**, **`Esc` to close**, and **click outside to close after 5 seconds**.
 
-## Running
+---
 
-Double-click `QuickTranslateTR.exe` (or run it from PowerShell). It starts minimized to the system tray.
+## Build from Source
+
+### Windows (Zero External SDKs Required)
+
+Windows includes the `.NET Framework 4.x` C# compiler (`csc.exe`) out of the box — no Visual Studio or .NET SDK download needed.
+
+1. Clone the repository:
+   ```powershell
+   git clone https://github.com/burakozyurek/OpenQuickTranslator.git
+   cd OpenQuickTranslator
+   ```
+2. Compile `QuickTranslateTR.exe`:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\build.ps1
+   ```
+3. Run the app:
+   ```powershell
+   .\QuickTranslateTR.exe
+   ```
+   It starts quietly in the Windows system tray (`TR` icon). Right-click the tray icon for **Translate Clipboard Now**, **LLM API Settings...**, **Start with Windows**, and **Exit**.
+
+### macOS (Zero External Packages Required)
+
+Requires **macOS 12+** and Apple's **Xcode Command Line Tools** (`swiftc`).
+
+1. Install Xcode Command Line Tools if you don't already have them:
+   ```bash
+   xcode-select --install
+   ```
+2. Clone the repository:
+   ```bash
+   git clone https://github.com/burakozyurek/OpenQuickTranslator.git
+   cd OpenQuickTranslator
+   ```
+3. Build `macos/QuickTranslateTR.app`:
+   ```bash
+   chmod +x macos/build.sh
+   ./macos/build.sh
+   ```
+4. Launch the app (or drag `macos/QuickTranslateTR.app` into `/Applications`):
+   ```bash
+   open macos/QuickTranslateTR.app
+   ```
+5. **Grant Accessibility Permission**: On first launch, macOS prompts for **Accessibility** permission so the global `⌘ + C + C` shortcut can be detected across apps. Enable **QuickTranslateTR** in **System Settings → Privacy & Security → Accessibility** (you can also open it directly from the `TR` menu bar icon → **Open Accessibility Settings...**).
+
+---
+
+## Usage
 
 1. Highlight any word or sentence in any app.
-2. Hold **`Ctrl`** and press **`C`** twice quickly.
+2. **Windows**: Hold **`Ctrl`** and press **`C`** twice quickly.  
+   **macOS**: Hold **`⌘`** (or **`⌃`**) and press **`C`** twice quickly.
 3. The Turkish translation overlay appears near your cursor.
-
-## Rebuilding
-
-No external SDKs or packages are required — it compiles using the `.NET Framework 4.x` C# compiler built into Windows:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
+4. Click **Explain** for an AI explanation, **`−` / `+`** or drag edges to resize, **Pin** to keep open, or press **`Esc`** / click outside after 5 seconds to dismiss.

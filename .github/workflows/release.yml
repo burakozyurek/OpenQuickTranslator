@@ -2,6 +2,8 @@ name: Build and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -9,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-windows:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -19,7 +21,7 @@ jobs:
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-      - name: Verify executable
+      - name: Verify Windows executable
         shell: powershell
         run: |
           if (-not (Test-Path .\QuickTranslateTR.exe)) {
@@ -27,22 +29,75 @@ jobs:
           }
           Get-Item .\QuickTranslateTR.exe | Select-Object Name, Length
 
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: QuickTranslateTR.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build QuickTranslateTR.app
+        run: |
+          chmod +x macos/build.sh
+          ./macos/build.sh
+
+      - name: Smoke test macOS binary
+        run: |
+          ./macos/QuickTranslateTR.app/Contents/MacOS/QuickTranslateTR --test mitosis
+
+      - name: Package QuickTranslateTR-macOS.zip
+        run: |
+          cd macos
+          ditto -c -k --sequesterRsrc --keepParent QuickTranslateTR.app ../QuickTranslateTR-macOS.zip
+          ls -lh ../QuickTranslateTR-macOS.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-build
+          path: QuickTranslateTR-macOS.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: release-assets
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-build
+          path: release-assets
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: OpenQuickTranslator ${{ github.ref_name }}
-          files: QuickTranslateTR.exe
+          files: |
+            release-assets/QuickTranslateTR.exe
+            release-assets/QuickTranslateTR-macOS.zip
           body: |
             ## OpenQuickTranslator ${{ github.ref_name }}
 
-            Ready-to-use standalone Windows overlay translator (**no installation or external runtime required**).
+            Ready-to-use standalone **Windows** and **macOS** overlay translator (**no installation or external runtime required**).
 
             ### Highlights
-            - **Strict `Ctrl + C + C` trigger**: Hold `Ctrl` and press `C` twice to translate copied text into Turkish.
+            - **Strict double-copy trigger**: Hold `Ctrl` (Windows) or `⌘` / `⌃` (macOS) and press `C` twice to translate copied text into Turkish.
             - **Smart routing**: Uses **Tureng** (with Google Dictionary fallback + one-click **Open on Tureng ↗** link) for single words with grouped alternative meanings, and **Google Translate** for multi-word text.
-            - **Biology, Medical & Physiology emphasis**: Highlights matching terminology with a distinct accent border, category badge, and prioritized meaning cards.
-            - **AI Explain button**: Generate explanations via Gemini, OpenAI, Anthropic, or any OpenAI-compatible API key (configurable via **Tray icon → LLM API Settings...**).
+            - **Biology, Medical & Physiology emphasis**: Highlights matching terminology with an emerald accent border, category badge, and prioritized meaning cards.
+            - **AI Explain button**: Generate explanations via Gemini, OpenAI, Anthropic, or any OpenAI-compatible API key (configurable via **LLM API Settings...**).
             - **Resizable overlay**: Drag edges/corner or use **`−` / `+`** buttons to scale; closes on outside click after 5 seconds (or immediately with `Esc`).
 
-            ### How to Run
-            Download **`QuickTranslateTR.exe`** below and double-click it to start in the system tray.
+            ### Downloads
+            - **Windows**: Download **`QuickTranslateTR.exe`** and double-click to start in the system tray.
+            - **macOS**: Download **`QuickTranslateTR-macOS.zip`**, unzip `QuickTranslateTR.app`, open it, and grant Accessibility permission when prompted.
