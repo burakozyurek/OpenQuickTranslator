@@ -1,0 +1,15 @@
+# Build outputs
+*.exe
+*.pdb
+bin/
+obj/
+
+# Local test & user settings files
+selftest_output.txt
+settings.json
+
+# IDE / OS files
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,292 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace QuickTranslateTR
+{
+    public sealed class SettingsWindow : Window
+    {
+        private readonly ComboBox _providerCombo;
+        private readonly PasswordBox _apiKeyPasswordBox;
+        private readonly TextBox _apiKeyVisibleBox;
+        private readonly CheckBox _showKeyCheck;
+        private readonly TextBox _modelBox;
+        private readonly TextBlock _endpointLabel;
+        private readonly TextBox _endpointBox;
+        private readonly ComboBox _inputModeCombo;
+        private readonly CheckBox _translateExplanationCheck;
+
+        public LlmSettings ResultSettings { get; private set; }
+
+        private static SolidColorBrush BrushFromHex(string hex)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(hex);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
+
+        public SettingsWindow(LlmSettings current)
+        {
+            Title = "QuickTranslate TR — LLM API Settings";
+            Width = 440;
+            SizeToContent = SizeToContent.Height;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            Background = BrushFromHex("#1E1E2E");
+            Foreground = BrushFromHex("#CDD6F4");
+
+            var panel = new StackPanel
+            {
+                Margin = new Thickness(18)
+            };
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = "LLM API Configuration",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Used when you press the Explain button in the overlay.",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                Foreground = BrushFromHex("#A6ADC8"),
+                Margin = new Thickness(0, 0, 0, 14)
+            });
+
+            // Provider
+            panel.Children.Add(CreateLabel("Provider"));
+            _providerCombo = new ComboBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 13,
+                Padding = new Thickness(6, 5, 6, 5),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            _providerCombo.Items.Add("Gemini");
+            _providerCombo.Items.Add("OpenAI");
+            _providerCombo.Items.Add("Anthropic");
+            _providerCombo.Items.Add("OpenAI-Compatible");
+            panel.Children.Add(_providerCombo);
+
+            // API Key
+            panel.Children.Add(CreateLabel("API Key"));
+            _apiKeyPasswordBox = new PasswordBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 13,
+                Padding = new Thickness(6, 5, 6, 5),
+                Background = BrushFromHex("#181825"),
+                Foreground = Brushes.White,
+                BorderBrush = BrushFromHex("#45475A"),
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            _apiKeyVisibleBox = new TextBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 13,
+                Padding = new Thickness(6, 5, 6, 5),
+                Background = BrushFromHex("#181825"),
+                Foreground = Brushes.White,
+                BorderBrush = BrushFromHex("#45475A"),
+                Margin = new Thickness(0, 0, 0, 4),
+                Visibility = Visibility.Collapsed
+            };
+            panel.Children.Add(_apiKeyPasswordBox);
+            panel.Children.Add(_apiKeyVisibleBox);
+
+            _showKeyCheck = new CheckBox
+            {
+                Content = "Show API key",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                Foreground = BrushFromHex("#A6ADC8"),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            _showKeyCheck.Checked += (s, e) =>
+            {
+                _apiKeyVisibleBox.Text = _apiKeyPasswordBox.Password;
+                _apiKeyPasswordBox.Visibility = Visibility.Collapsed;
+                _apiKeyVisibleBox.Visibility = Visibility.Visible;
+            };
+            _showKeyCheck.Unchecked += (s, e) =>
+            {
+                _apiKeyPasswordBox.Password = _apiKeyVisibleBox.Text;
+                _apiKeyVisibleBox.Visibility = Visibility.Collapsed;
+                _apiKeyPasswordBox.Visibility = Visibility.Visible;
+            };
+            panel.Children.Add(_showKeyCheck);
+
+            // Model
+            panel.Children.Add(CreateLabel("Model"));
+            _modelBox = new TextBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 13,
+                Padding = new Thickness(6, 5, 6, 5),
+                Background = BrushFromHex("#181825"),
+                Foreground = Brushes.White,
+                BorderBrush = BrushFromHex("#45475A"),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            panel.Children.Add(_modelBox);
+
+            // Custom Endpoint (for OpenAI-Compatible)
+            _endpointLabel = CreateLabel("Custom Chat Completions URL");
+            _endpointBox = new TextBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12.5,
+                Padding = new Thickness(6, 5, 6, 5),
+                Background = BrushFromHex("#181825"),
+                Foreground = Brushes.White,
+                BorderBrush = BrushFromHex("#45475A"),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            panel.Children.Add(_endpointLabel);
+            panel.Children.Add(_endpointBox);
+
+            // Explain behavior options
+            panel.Children.Add(CreateLabel("Text Sent to LLM"));
+            _inputModeCombo = new ComboBox
+            {
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12.5,
+                Padding = new Thickness(6, 5, 6, 5),
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            _inputModeCombo.Items.Add("Original text (Recommended)");
+            _inputModeCombo.Items.Add("Translated text (Turkish)");
+            panel.Children.Add(_inputModeCombo);
+
+            _translateExplanationCheck = new CheckBox
+            {
+                Content = "Translate LLM explanation into Turkish",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                Foreground = BrushFromHex("#CDD6F4"),
+                Margin = new Thickness(0, 2, 0, 12)
+            };
+            panel.Children.Add(_translateExplanationCheck);
+
+            // Buttons
+            var buttonRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+
+            var cancelBtn = new Button
+            {
+                Content = "Cancel",
+                Width = 84,
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = BrushFromHex("#313244"),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                IsCancel = true
+            };
+
+            var saveBtn = new Button
+            {
+                Content = "Save",
+                Width = 92,
+                Padding = new Thickness(10, 6, 10, 6),
+                Background = BrushFromHex("#89B4FA"),
+                Foreground = BrushFromHex("#11111B"),
+                FontWeight = FontWeights.Bold,
+                BorderThickness = new Thickness(0),
+                IsDefault = true
+            };
+            saveBtn.Click += OnSaveClick;
+
+            buttonRow.Children.Add(cancelBtn);
+            buttonRow.Children.Add(saveBtn);
+            panel.Children.Add(buttonRow);
+
+            Content = panel;
+
+            // Load current values
+            string initialProvider = current != null && !string.IsNullOrWhiteSpace(current.Provider)
+                ? current.Provider
+                : "Gemini";
+            _providerCombo.SelectedItem = initialProvider;
+            if (_providerCombo.SelectedIndex < 0) _providerCombo.SelectedIndex = 0;
+
+            _apiKeyPasswordBox.Password = current != null ? (current.ApiKey ?? string.Empty) : string.Empty;
+            _modelBox.Text = current != null && !string.IsNullOrWhiteSpace(current.Model)
+                ? current.Model
+                : LlmSettings.GetDefaultModel(initialProvider);
+            _endpointBox.Text = current != null && !string.IsNullOrWhiteSpace(current.CustomEndpoint)
+                ? current.CustomEndpoint
+                : "https://openrouter.ai/api/v1/chat/completions";
+
+            bool sendOriginal = current == null || current.SendOriginalText;
+            _inputModeCombo.SelectedIndex = sendOriginal ? 0 : 1;
+            _translateExplanationCheck.IsChecked = current == null || current.TranslateExplanation;
+
+            UpdateEndpointVisibility();
+
+            _providerCombo.SelectionChanged += (s, e) =>
+            {
+                string selected = _providerCombo.SelectedItem as string ?? "Gemini";
+                _modelBox.Text = LlmSettings.GetDefaultModel(selected);
+                UpdateEndpointVisibility();
+            };
+        }
+
+        private static TextBlock CreateLabel(string text)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = BrushFromHex("#BAC2DE"),
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+        }
+
+        private void UpdateEndpointVisibility()
+        {
+            string selected = _providerCombo.SelectedItem as string ?? "Gemini";
+            bool isCustom = string.Equals(selected, "OpenAI-Compatible", StringComparison.OrdinalIgnoreCase);
+            var vis = isCustom ? Visibility.Visible : Visibility.Collapsed;
+            _endpointLabel.Visibility = vis;
+            _endpointBox.Visibility = vis;
+        }
+
+        private void OnSaveClick(object sender, RoutedEventArgs e)
+        {
+            string apiKey = (_showKeyCheck.IsChecked == true ? _apiKeyVisibleBox.Text : _apiKeyPasswordBox.Password).Trim();
+            string provider = _providerCombo.SelectedItem as string ?? "Gemini";
+            string model = string.IsNullOrWhiteSpace(_modelBox.Text)
+                ? LlmSettings.GetDefaultModel(provider)
+                : _modelBox.Text.Trim();
+
+            ResultSettings = new LlmSettings
+            {
+                Provider = provider,
+                ApiKey = apiKey,
+                Model = model,
+                CustomEndpoint = _endpointBox.Text.Trim(),
+                SendOriginalText = _inputModeCombo.SelectedIndex == 0,
+                TranslateExplanation = _translateExplanationCheck.IsChecked == true
+            };
+
+            DialogResult = true;
+            Close();
+        }
+    }
+}
