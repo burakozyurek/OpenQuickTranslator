@@ -360,10 +360,39 @@ final class TranslationService {
     }
 
     private func translateWithGoogle(text: String, includeDictionary: Bool, completion: @escaping (TranslationResult) -> Void) {
-        let queryText = text.count > 4000 ? String(text.prefix(4000)) : text
+        let queryText = text.count > 4500 ? String(text.prefix(4500)) : text
+        translateWithGoogleClient(
+            originalText: text,
+            queryText: queryText,
+            client: "gtx",
+            includeDictionary: includeDictionary
+        ) { [weak self] result in
+            if result.errorMessage == nil {
+                completion(result)
+                return
+            }
+
+            // Fallback to dict-chrome-ex client if gtx returns an unexpected/rate-limited response
+            self?.translateWithGoogleClient(
+                originalText: text,
+                queryText: queryText,
+                client: "dict-chrome-ex",
+                includeDictionary: includeDictionary,
+                completion: completion
+            )
+        }
+    }
+
+    private func translateWithGoogleClient(
+        originalText: String,
+        queryText: String,
+        client: String,
+        includeDictionary: Bool,
+        completion: @escaping (TranslationResult) -> Void
+    ) {
         var comps = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
         var items = [
-            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "client", value: client),
             URLQueryItem(name: "sl", value: "auto"),
             URLQueryItem(name: "tl", value: "tr"),
             URLQueryItem(name: "dt", value: "t")
@@ -371,55 +400,135 @@ final class TranslationService {
         if includeDictionary {
             items.append(URLQueryItem(name: "dt", value: "bd"))
         }
-        items.append(URLQueryItem(name: "q", value: queryText))
         comps?.queryItems = items
 
         guard let url = comps?.url else {
-            var res = TranslationResult(originalText: text, sourceLabel: "GOOGLE TRANSLATE")
+            var res = TranslationResult(originalText: originalText, sourceLabel: "GOOGLE TRANSLATE")
             res.errorMessage = "Invalid request URL."
             completion(res)
             return
         }
 
-        let task = session.dataTask(with: url) { data, response, error in
+        // Send query text in POST form body to avoid URL length limits and query encoding issues
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let encodedQuery = queryText.addingPercentEncoding(withAllowedCharacters: allowed) ?? queryText
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = "q=\(encodedQuery)".data(using: .utf8)
+
+        let task = session.dataTask(with: req) { data, response, error in
             if let error = error {
-                var res = TranslationResult(originalText: text, sourceLabel: "GOOGLE TRANSLATE")
+                var res = TranslationResult(originalText: originalText, sourceLabel: "GOOGLE TRANSLATE")
                 res.errorMessage = "Translation failed: \(error.localizedDescription)"
                 completion(res)
                 return
             }
 
-            guard let data = data,
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
-                var res = TranslationResult(originalText: text, sourceLabel: "GOOGLE TRANSLATE")
-                res.errorMessage = "Unexpected response from Google Translate."
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard let rawData = data, !rawData.isEmpty else {
+                var res = TranslationResult(originalText: originalText, sourceLabel: "GOOGLE TRANSLATE")
+                res.errorMessage = "Empty response from Google Translate (HTTP \(statusCode))."
+                completion(res)
+                return
+            }
+
+            // Strip optional Google XSSI prefix if present
+            var jsonData = rawData
+            if let str = String(data: rawData, encoding: .utf8), str.hasPrefix(")]}'") {
+                if let nl = str.firstIndex(of: "\n") {
+                    let trimmedStr = String(str[str.index(after: nl)...])
+                    if let d = trimmedStr.data(using: .utf8) {
+                        jsonData = d
+                    }
+                }
+            }
+
+            guard (200...299).contains(statusCode),
+                  let parsed = try? JSONSerialization.jsonObject(with: jsonData) else {
+                var res = TranslationResult(originalText: originalText, sourceLabel: "GOOGLE TRANSLATE")
+                res.errorMessage = "Unexpected response from Google Translate (HTTP \(statusCode))."
                 completion(res)
                 return
             }
 
             var translated = ""
-            if let sentences = root.first as? [Any] {
-                for item in sentences {
-                    if let seg = item as? [Any], let piece = seg.first as? String {
-                        translated += piece
+            var detectedLang = "AUTO"
+            var dictSections: [Any]? = nil
+
+            if let root = parsed as? [Any] {
+                if let sentences = root.first as? [Any] {
+                    for item in sentences {
+                        if let seg = item as? [Any], let piece = seg.first as? String {
+                            translated += piece
+                        } else if let str = item as? String {
+                            translated += str
+                        }
                     }
                 }
-            }
-
-            var detectedLang = "AUTO"
-            if root.count > 2, let lang = root[2] as? String, !lang.isEmpty {
-                detectedLang = lang.uppercased()
+                if root.count > 2, let lang = root[2] as? String, !lang.isEmpty {
+                    detectedLang = lang.uppercased()
+                }
+                if includeDictionary && root.count > 1 {
+                    dictSections = root[1] as? [Any]
+                }
+            } else if let dict = parsed as? [String: Any] {
+                // dict-chrome-ex can return a dictionary object with "sentences" and "dict"
+                if let sentences = dict["sentences"] as? [[String: Any]] {
+                    for seg in sentences {
+                        if let trans = seg["trans"] as? String {
+                            translated += trans
+                        }
+                    }
+                }
+                if let src = dict["src"] as? String, !src.isEmpty {
+                    detectedLang = src.uppercased()
+                }
+                if includeDictionary, let dictArr = dict["dict"] as? [[String: Any]] {
+                    var result = TranslationResult(
+                        originalText: originalText,
+                        primaryTranslation: translated.trimmingCharacters(in: .whitespacesAndNewlines),
+                        sourceLabel: "GOOGLE DICTIONARY",
+                        detectedLanguage: "\(detectedLang) → TR",
+                        isSingleWord: true
+                    )
+                    for sec in dictArr {
+                        let rawPos = (sec["pos"] as? String ?? "Other").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let pos = rawPos.isEmpty ? "Other" : rawPos.prefix(1).uppercased() + rawPos.dropFirst()
+                        var entries: [MeaningEntry] = []
+                        if let terms = sec["terms"] as? [String] {
+                            for t in terms.prefix(12) {
+                                entries.append(MeaningEntry(meaning: t, detail: ""))
+                            }
+                        }
+                        if !entries.isEmpty {
+                            result.otherMeanings.append(MeaningGroup(category: pos, isEmphasized: false, entries: entries))
+                        }
+                    }
+                    if result.primaryTranslation.isEmpty {
+                        result.errorMessage = "No translation found."
+                    }
+                    completion(result)
+                    return
+                }
+            } else {
+                var res = TranslationResult(originalText: originalText, sourceLabel: "GOOGLE TRANSLATE")
+                res.errorMessage = "Unexpected response format from Google Translate."
+                completion(res)
+                return
             }
 
             var result = TranslationResult(
-                originalText: text,
+                originalText: originalText,
                 primaryTranslation: translated.trimmingCharacters(in: .whitespacesAndNewlines),
                 sourceLabel: includeDictionary ? "GOOGLE DICTIONARY" : "GOOGLE TRANSLATE",
                 detectedLanguage: "\(detectedLang) → TR",
                 isSingleWord: includeDictionary
             )
 
-            if includeDictionary && root.count > 1, let dictSections = root[1] as? [Any] {
+            if let dictSections = dictSections {
                 for secObj in dictSections {
                     guard let sec = secObj as? [Any], sec.count >= 2 else { continue }
                     let rawPos = (sec[0] as? String ?? "Other").trimmingCharacters(in: .whitespacesAndNewlines)
