@@ -10,9 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var llmSettings = LlmSettings.load()
     private var settingsWindowController: SettingsWindowController?
+    private var startupBannerPanel: NSPanel?
     private var statusItem: NSStatusItem?
     private var accessibilityMenuItem: NSMenuItem?
     private var startAtLoginMenuItem: NSMenuItem?
+    private var startupNotifyMenuItem: NSMenuItem?
     private var accessibilityGranted = false
     private var activeTranslationToken = UUID()
     private var activeExplainToken = UUID()
@@ -27,7 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let trusted = KeyboardMonitor.ensureAccessibilityPermission(prompt: true)
         keyboardMonitor.onDoubleCopyPressed = { [weak self] in
-            // Wait briefly for the active app to finish writing the copied selection to NSPasteboard
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
                 self?.triggerTranslation()
             }
@@ -37,7 +38,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             accessibilityGranted = true
         } else {
             accessibilityGranted = false
-            // Retry starting once the user grants or re-enables Accessibility permission
             Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
                 guard let self = self else {
                     timer.invalidate()
@@ -52,10 +52,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         syncMenuBarVisibility()
+
+        if llmSettings.showStartupNotification && !llmSettings.hideMenuBarIcon {
+            showStartupBanner()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Re-launching QuickTranslateTR.app from Finder/Spotlight opens Settings (handy when menu bar icon is hidden)
+        openSettingsWindow(onSaved: nil)
+        return true
+    }
+
+    private func showStartupBanner() {
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 58),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+
+        let card = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 58))
+        card.wantsLayer = true
+        card.layer?.backgroundColor = NSColor(srgbRed: 0.118, green: 0.118, blue: 0.180, alpha: 0.95).cgColor
+        card.layer?.cornerRadius = 10
+        card.layer?.borderWidth = 1
+        card.layer?.borderColor = NSColor(srgbRed: 0.537, green: 0.706, blue: 0.980, alpha: 0.6).cgColor
+
+        let title = NSTextField(labelWithString: "QuickTranslate TR is running")
+        title.font = .boldSystemFont(ofSize: 12.5)
+        title.textColor = .white
+        title.frame = NSRect(x: 14, y: 30, width: 292, height: 18)
+        card.addSubview(title)
+
+        let sub = NSTextField(labelWithString: "Hold ⌘ and press C twice to translate to Turkish.")
+        sub.font = .systemFont(ofSize: 11)
+        sub.textColor = NSColor(srgbRed: 0.651, green: 0.678, blue: 0.784, alpha: 1.0)
+        sub.frame = NSRect(x: 14, y: 10, width: 292, height: 16)
+        card.addSubview(sub)
+
+        panel.contentView = card
+
+        if let screen = NSScreen.main {
+            let vf = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: vf.maxX - 336, y: vf.maxY - 72))
+        }
+
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        self.startupBannerPanel = panel
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.2
+            panel.animator().alphaValue = 1.0
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            guard let banner = self?.startupBannerPanel else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.35
+                banner.animator().alphaValue = 0.0
+            }, completionHandler: {
+                banner.orderOut(nil)
+                self?.startupBannerPanel = nil
+            })
+        }
     }
 
     private func syncMenuBarVisibility() {
-        // Always show menu bar icon if Accessibility permission is still needed (TR!)
         let shouldShow = !llmSettings.hideMenuBarIcon || !accessibilityGranted
         if shouldShow {
             if statusItem == nil {
@@ -63,12 +133,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             updateAccessibilityUI(granted: accessibilityGranted)
             startAtLoginMenuItem?.state = isAutoStartEnabled() ? .on : .off
+            startupNotifyMenuItem?.state = llmSettings.showStartupNotification ? .on : .off
         } else {
             if let item = statusItem {
                 NSStatusBar.system.removeStatusItem(item)
                 statusItem = nil
                 accessibilityMenuItem = nil
                 startAtLoginMenuItem = nil
+                startupNotifyMenuItem = nil
             }
         }
     }
@@ -104,6 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginItem.state = isAutoStartEnabled() ? .on : .off
         menu.addItem(loginItem)
         self.startAtLoginMenuItem = loginItem
+
+        let notifyItem = NSMenuItem(title: "Show Startup Notification", action: #selector(toggleStartupNotificationMenuClicked), keyEquivalent: "")
+        notifyItem.target = self
+        notifyItem.state = llmSettings.showStartupNotification ? .on : .off
+        menu.addItem(notifyItem)
+        self.startupNotifyMenuItem = notifyItem
 
         let hideIconItem = NSMenuItem(title: "Hide Menu Bar Icon", action: #selector(hideMenuBarIconClicked), keyEquivalent: "")
         hideIconItem.target = self
@@ -149,6 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let next = !isAutoStartEnabled()
         setAutoStart(next)
         startAtLoginMenuItem?.state = isAutoStartEnabled() ? .on : .off
+    }
+
+    @objc private func toggleStartupNotificationMenuClicked() {
+        llmSettings.showStartupNotification.toggle()
+        llmSettings.save()
+        startupNotifyMenuItem?.state = llmSettings.showStartupNotification ? .on : .off
     }
 
     @objc private func hideMenuBarIconClicked() {
@@ -222,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let token = UUID()
         activeTranslationToken = token
-        activeExplainToken = UUID() // cancel any previous explanation
+        activeExplainToken = UUID()
 
         let isSingleWord = TranslationService.singleWordCandidate(from: text) != nil
         overlay.showLoading(sourceText: text, isSingleWord: isSingleWord)

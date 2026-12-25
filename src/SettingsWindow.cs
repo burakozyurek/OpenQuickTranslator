@@ -7,6 +7,10 @@ namespace QuickTranslateTR
 {
     public sealed class SettingsWindow : Window
     {
+        private readonly CheckBox _autoStartCheck;
+        private readonly CheckBox _startupNotificationCheck;
+        private readonly CheckBox _hideTrayCheck;
+
         private readonly ComboBox _providerCombo;
         private readonly PasswordBox _apiKeyPasswordBox;
         private readonly TextBox _apiKeyVisibleBox;
@@ -16,8 +20,6 @@ namespace QuickTranslateTR
         private readonly TextBox _endpointBox;
         private readonly ComboBox _inputModeCombo;
         private readonly CheckBox _translateExplanationCheck;
-        private readonly CheckBox _autoStartCheck;
-        private readonly CheckBox _hideTrayCheck;
 
         public LlmSettings ResultSettings { get; private set; }
         public bool ResultAutoStart { get; private set; }
@@ -33,8 +35,8 @@ namespace QuickTranslateTR
 
         public SettingsWindow(LlmSettings current, bool isAutoStartEnabled)
         {
-            Title = "QuickTranslate TR — LLM API Settings";
-            Width = 440;
+            Title = "QuickTranslate TR — Settings";
+            Width = 450;
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
@@ -47,26 +49,53 @@ namespace QuickTranslateTR
                 Margin = new Thickness(18)
             };
 
+            // Section 1: General & Startup
             panel.Children.Add(new TextBlock
             {
-                Text = "LLM API Configuration",
+                Text = "General & Startup",
                 FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 16,
+                FontSize = 15,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,
-                Margin = new Thickness(0, 0, 0, 4)
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            _autoStartCheck = CreateCheckBox("Start automatically with Windows", new Thickness(0, 2, 0, 6));
+            panel.Children.Add(_autoStartCheck);
+
+            _startupNotificationCheck = CreateCheckBox("Show startup notification when launched", new Thickness(0, 2, 0, 6));
+            panel.Children.Add(_startupNotificationCheck);
+
+            _hideTrayCheck = CreateCheckBox("Hide system tray icon (use ⚙ in overlay or relaunch app for Settings)", new Thickness(0, 2, 0, 12));
+            panel.Children.Add(_hideTrayCheck);
+
+            panel.Children.Add(new Border
+            {
+                Height = 1,
+                Background = BrushFromHex("#313244"),
+                Margin = new Thickness(0, 2, 0, 12)
+            });
+
+            // Section 2: LLM API Configuration
+            panel.Children.Add(new TextBlock
+            {
+                Text = "AI Explanation (Optional LLM API)",
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 15,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                Margin = new Thickness(0, 0, 0, 3)
             });
 
             panel.Children.Add(new TextBlock
             {
-                Text = "Used when you press the Explain button in the overlay.",
+                Text = "Used when you press the Explain button in the translation overlay.",
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 11.5,
                 Foreground = BrushFromHex("#A6ADC8"),
-                Margin = new Thickness(0, 0, 0, 14)
+                Margin = new Thickness(0, 0, 0, 12)
             });
 
-            // Provider
             panel.Children.Add(CreateLabel("Provider"));
             _providerCombo = new ComboBox
             {
@@ -81,7 +110,6 @@ namespace QuickTranslateTR
             _providerCombo.Items.Add("OpenAI-Compatible");
             panel.Children.Add(_providerCombo);
 
-            // API Key
             panel.Children.Add(CreateLabel("API Key"));
             _apiKeyPasswordBox = new PasswordBox
             {
@@ -129,7 +157,6 @@ namespace QuickTranslateTR
             };
             panel.Children.Add(_showKeyCheck);
 
-            // Model
             panel.Children.Add(CreateLabel("Model"));
             _modelBox = new TextBox
             {
@@ -143,7 +170,6 @@ namespace QuickTranslateTR
             };
             panel.Children.Add(_modelBox);
 
-            // Custom Endpoint (for OpenAI-Compatible)
             _endpointLabel = CreateLabel("Custom Chat Completions URL");
             _endpointBox = new TextBox
             {
@@ -153,12 +179,11 @@ namespace QuickTranslateTR
                 Background = BrushFromHex("#181825"),
                 Foreground = Brushes.White,
                 BorderBrush = BrushFromHex("#45475A"),
-                Margin = new Thickness(0, 0, 0, 12)
+                Margin = new Thickness(0, 0, 0, 10)
             };
             panel.Children.Add(_endpointLabel);
             panel.Children.Add(_endpointBox);
 
-            // Explain behavior options
             panel.Children.Add(CreateLabel("Text Sent to LLM"));
             _inputModeCombo = new ComboBox
             {
@@ -171,40 +196,13 @@ namespace QuickTranslateTR
             _inputModeCombo.Items.Add("Translated text (Turkish)");
             panel.Children.Add(_inputModeCombo);
 
-            _translateExplanationCheck = new CheckBox
-            {
-                Content = "Translate LLM explanation into Turkish",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
-                Foreground = BrushFromHex("#CDD6F4"),
-                Margin = new Thickness(0, 2, 0, 8)
-            };
+            _translateExplanationCheck = CreateCheckBox("Translate LLM explanation into Turkish", new Thickness(0, 2, 0, 14));
             panel.Children.Add(_translateExplanationCheck);
-
-            _autoStartCheck = new CheckBox
-            {
-                Content = "Start with Windows",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
-                Foreground = BrushFromHex("#CDD6F4"),
-                Margin = new Thickness(0, 2, 0, 6)
-            };
-            panel.Children.Add(_autoStartCheck);
-
-            _hideTrayCheck = new CheckBox
-            {
-                Content = "Hide system tray icon (use ⚙ in overlay to reopen Settings)",
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
-                Foreground = BrushFromHex("#CDD6F4"),
-                Margin = new Thickness(0, 2, 0, 12)
-            };
-            panel.Children.Add(_hideTrayCheck);
 
             // Buttons
             var buttonGrid = new Grid
             {
-                Margin = new Thickness(0, 6, 0, 0)
+                Margin = new Thickness(0, 4, 0, 0)
             };
             buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -266,7 +264,7 @@ namespace QuickTranslateTR
 
             Content = panel;
 
-            // Load current values
+            // Populate values
             string initialProvider = current != null && !string.IsNullOrWhiteSpace(current.Provider)
                 ? current.Provider
                 : "Gemini";
@@ -285,6 +283,7 @@ namespace QuickTranslateTR
             _inputModeCombo.SelectedIndex = sendOriginal ? 0 : 1;
             _translateExplanationCheck.IsChecked = current == null || current.TranslateExplanation;
             _autoStartCheck.IsChecked = isAutoStartEnabled;
+            _startupNotificationCheck.IsChecked = current == null || current.ShowStartupNotification;
             _hideTrayCheck.IsChecked = current != null && current.HideTrayIcon;
 
             UpdateEndpointVisibility();
@@ -294,6 +293,18 @@ namespace QuickTranslateTR
                 string selected = _providerCombo.SelectedItem as string ?? "Gemini";
                 _modelBox.Text = LlmSettings.GetDefaultModel(selected);
                 UpdateEndpointVisibility();
+            };
+        }
+
+        private static CheckBox CreateCheckBox(string text, Thickness margin)
+        {
+            return new CheckBox
+            {
+                Content = text,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                Foreground = BrushFromHex("#CDD6F4"),
+                Margin = margin
             };
         }
 
@@ -335,6 +346,7 @@ namespace QuickTranslateTR
                 CustomEndpoint = _endpointBox.Text.Trim(),
                 SendOriginalText = _inputModeCombo.SelectedIndex == 0,
                 TranslateExplanation = _translateExplanationCheck.IsChecked == true,
+                ShowStartupNotification = _startupNotificationCheck.IsChecked == true,
                 HideTrayIcon = _hideTrayCheck.IsChecked == true
             };
             ResultAutoStart = _autoStartCheck.IsChecked == true;

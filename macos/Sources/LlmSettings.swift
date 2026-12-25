@@ -8,6 +8,7 @@ struct LlmSettings: Codable {
     var sendOriginalText: Bool
     var translateExplanation: Bool
     var hideMenuBarIcon: Bool
+    var showStartupNotification: Bool
 
     init(
         provider: String = "Gemini",
@@ -16,7 +17,8 @@ struct LlmSettings: Codable {
         customEndpoint: String = "",
         sendOriginalText: Bool = true,
         translateExplanation: Bool = true,
-        hideMenuBarIcon: Bool = false
+        hideMenuBarIcon: Bool = false,
+        showStartupNotification: Bool = true
     ) {
         self.provider = provider
         self.apiKey = apiKey
@@ -25,6 +27,7 @@ struct LlmSettings: Codable {
         self.sendOriginalText = sendOriginalText
         self.translateExplanation = translateExplanation
         self.hideMenuBarIcon = hideMenuBarIcon
+        self.showStartupNotification = showStartupNotification
     }
 
     init(from decoder: Decoder) throws {
@@ -37,6 +40,7 @@ struct LlmSettings: Codable {
         self.sendOriginalText = try c.decodeIfPresent(Bool.self, forKey: .sendOriginalText) ?? true
         self.translateExplanation = try c.decodeIfPresent(Bool.self, forKey: .translateExplanation) ?? true
         self.hideMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .hideMenuBarIcon) ?? false
+        self.showStartupNotification = try c.decodeIfPresent(Bool.self, forKey: .showStartupNotification) ?? true
     }
 
     var hasApiKey: Bool {

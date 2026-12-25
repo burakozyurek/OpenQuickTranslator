@@ -1,6 +1,10 @@
 import Cocoa
 
 final class SettingsWindowController: NSWindowController {
+    private let autoStartCheckbox = NSButton(checkboxWithTitle: "Start automatically at Login", target: nil, action: nil)
+    private let startupNotifyCheckbox = NSButton(checkboxWithTitle: "Show startup notification when launched", target: nil, action: nil)
+    private let hideMenuBarCheckbox = NSButton(checkboxWithTitle: "Hide menu bar icon (use ⚙ in overlay or relaunch app for Settings)", target: nil, action: nil)
+
     private let providerPopup = NSPopUpButton()
     private let apiKeyField = NSSecureTextField()
     private let apiKeyVisibleField = NSTextField()
@@ -10,8 +14,6 @@ final class SettingsWindowController: NSWindowController {
     private let endpointField = NSTextField()
     private let inputModePopup = NSPopUpButton()
     private let translateExpCheckbox = NSButton(checkboxWithTitle: "Translate LLM explanation into Turkish", target: nil, action: nil)
-    private let autoStartCheckbox = NSButton(checkboxWithTitle: "Start at Login", target: nil, action: nil)
-    private let hideMenuBarCheckbox = NSButton(checkboxWithTitle: "Hide menu bar icon (use ⚙ in overlay to reopen Settings)", target: nil, action: nil)
 
     private var onSave: ((LlmSettings, Bool) -> Void)?
     private var onQuit: (() -> Void)?
@@ -21,7 +23,7 @@ final class SettingsWindowController: NSWindowController {
         self.onQuit = onQuit
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 480),
+            contentRect: NSRect(x: 0, y: 0, width: 450, height: 530),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -56,70 +58,79 @@ final class SettingsWindowController: NSWindowController {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -18)
         ])
 
-        let title = NSTextField(labelWithString: "LLM API Configuration")
-        title.font = .boldSystemFont(ofSize: 16)
-        stack.addArrangedSubview(title)
+        // Section 1: General & Startup
+        let generalTitle = NSTextField(labelWithString: "General & Startup")
+        generalTitle.font = .boldSystemFont(ofSize: 15)
+        stack.addArrangedSubview(generalTitle)
 
-        let subtitle = NSTextField(labelWithString: "Used when you press the Explain button in the overlay.")
+        autoStartCheckbox.state = isAutoStartEnabled ? .on : .off
+        stack.addArrangedSubview(autoStartCheckbox)
+
+        startupNotifyCheckbox.state = current.showStartupNotification ? .on : .off
+        stack.addArrangedSubview(startupNotifyCheckbox)
+
+        hideMenuBarCheckbox.state = current.hideMenuBarIcon ? .on : .off
+        stack.addArrangedSubview(hideMenuBarCheckbox)
+
+        let divider = NSBox()
+        divider.boxType = .separator
+        divider.widthAnchor.constraint(equalToConstant: 414).isActive = true
+        stack.addArrangedSubview(divider)
+
+        // Section 2: LLM API Configuration
+        let llmTitle = NSTextField(labelWithString: "AI Explanation (Optional LLM API)")
+        llmTitle.font = .boldSystemFont(ofSize: 15)
+        stack.addArrangedSubview(llmTitle)
+
+        let subtitle = NSTextField(labelWithString: "Used when you press the Explain button in the translation overlay.")
         subtitle.font = .systemFont(ofSize: 11.5)
         subtitle.textColor = .secondaryLabelColor
         stack.addArrangedSubview(subtitle)
 
-        // Provider
         stack.addArrangedSubview(makeLabel("Provider"))
         providerPopup.addItems(withTitles: ["Gemini", "OpenAI", "Anthropic", "OpenAI-Compatible"])
         providerPopup.selectItem(withTitle: current.provider)
         if providerPopup.selectedItem == nil { providerPopup.selectItem(at: 0) }
         providerPopup.target = self
         providerPopup.action = #selector(providerChanged)
-        providerPopup.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        providerPopup.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(providerPopup)
 
-        // API Key
         stack.addArrangedSubview(makeLabel("API Key"))
         apiKeyField.stringValue = current.apiKey
-        apiKeyField.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        apiKeyField.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(apiKeyField)
 
         apiKeyVisibleField.stringValue = current.apiKey
         apiKeyVisibleField.isHidden = true
-        apiKeyVisibleField.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        apiKeyVisibleField.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(apiKeyVisibleField)
 
         showKeyCheckbox.target = self
         showKeyCheckbox.action = #selector(toggleShowKey)
         stack.addArrangedSubview(showKeyCheckbox)
 
-        // Model
         stack.addArrangedSubview(makeLabel("Model"))
         modelField.stringValue = current.model.isEmpty ? LlmSettings.defaultModel(for: current.provider) : current.model
-        modelField.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        modelField.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(modelField)
 
-        // Custom Endpoint
         endpointLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         endpointField.stringValue = current.customEndpoint.isEmpty
             ? "https://openrouter.ai/api/v1/chat/completions"
             : current.customEndpoint
-        endpointField.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        endpointField.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(endpointLabel)
         stack.addArrangedSubview(endpointField)
 
-        // Text sent to LLM
         stack.addArrangedSubview(makeLabel("Text Sent to LLM"))
         inputModePopup.addItems(withTitles: ["Original text (Recommended)", "Translated text (Turkish)"])
         inputModePopup.selectItem(at: current.sendOriginalText ? 0 : 1)
-        inputModePopup.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        inputModePopup.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(inputModePopup)
 
         translateExpCheckbox.state = current.translateExplanation ? .on : .off
         stack.addArrangedSubview(translateExpCheckbox)
-
-        autoStartCheckbox.state = isAutoStartEnabled ? .on : .off
-        stack.addArrangedSubview(autoStartCheckbox)
-
-        hideMenuBarCheckbox.state = current.hideMenuBarIcon ? .on : .off
-        stack.addArrangedSubview(hideMenuBarCheckbox)
 
         // Buttons
         let btnRow = NSStackView()
@@ -144,7 +155,7 @@ final class SettingsWindowController: NSWindowController {
         btnRow.addArrangedSubview(spacer)
         btnRow.addArrangedSubview(cancelBtn)
         btnRow.addArrangedSubview(saveBtn)
-        btnRow.widthAnchor.constraint(equalToConstant: 404).isActive = true
+        btnRow.widthAnchor.constraint(equalToConstant: 414).isActive = true
         stack.addArrangedSubview(btnRow)
 
         updateEndpointVisibility()
@@ -203,7 +214,8 @@ final class SettingsWindowController: NSWindowController {
             customEndpoint: endpointField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
             sendOriginalText: inputModePopup.indexOfSelectedItem == 0,
             translateExplanation: translateExpCheckbox.state == .on,
-            hideMenuBarIcon: hideMenuBarCheckbox.state == .on
+            hideMenuBarIcon: hideMenuBarCheckbox.state == .on,
+            showStartupNotification: startupNotifyCheckbox.state == .on
         )
         updated.save()
         onSave?(updated, autoStartCheckbox.state == .on)

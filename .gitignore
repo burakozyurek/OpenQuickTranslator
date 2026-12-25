@@ -1,10 +1,14 @@
-# Build outputs
-*.exe
-*.pdb
+# Build & packaging outputs
+dist/
 bin/
 obj/
+*.exe
+*.pdb
+*.ico
+macos/build/
 macos/*.app/
 macos/*.zip
+macos/*.dmg
 
 # Local test & user settings files
 selftest_output.txt

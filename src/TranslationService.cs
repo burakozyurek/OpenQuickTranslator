@@ -451,19 +451,57 @@ namespace QuickTranslateTR
 
         private async Task<TranslationResult> TranslateWithGoogleAsync(string text, bool includeDictionary, CancellationToken cancellationToken)
         {
-            // Keep URL length safe for very long clipboard selections
-            string queryText = text.Length > 4000 ? text.Substring(0, 4000) : text;
+            string queryText = text.Length > 4500 ? text.Substring(0, 4500) : text;
+
+            var primary = await TranslateWithGoogleClientAsync(text, queryText, "gtx", includeDictionary, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(primary.ErrorMessage))
+            {
+                return primary;
+            }
+
+            // Fallback to dict-chrome-ex client if gtx returns an unexpected or rate-limited response
+            return await TranslateWithGoogleClientAsync(text, queryText, "dict-chrome-ex", includeDictionary, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task<TranslationResult> TranslateWithGoogleClientAsync(
+            string originalText,
+            string queryText,
+            string client,
+            bool includeDictionary,
+            CancellationToken cancellationToken)
+        {
             string dtParams = includeDictionary ? "dt=t&dt=bd" : "dt=t";
-            string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=tr&" +
-                         dtParams + "&q=" + Uri.EscapeDataString(queryText);
+            string url = "https://translate.googleapis.com/translate_a/single?client=" +
+                         Uri.EscapeDataString(client) + "&sl=auto&tl=tr&" + dtParams;
 
             try
             {
-                using (var response = await _http.GetAsync(url, cancellationToken).ConfigureAwait(false))
+                using (var content = new StringContent(
+                    "q=" + Uri.EscapeDataString(queryText),
+                    Encoding.UTF8,
+                    "application/x-www-form-urlencoded"))
+                using (var response = await _http.PostAsync(url, content, cancellationToken).ConfigureAwait(false))
                 {
-                    response.EnsureSuccessStatusCode();
+                    int statusCode = (int)response.StatusCode;
                     string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    return ParseGoogleResponse(text, body, includeDictionary);
+
+                    if (body != null && body.StartsWith(")]}'", StringComparison.Ordinal))
+                    {
+                        int nl = body.IndexOf('\n');
+                        if (nl >= 0) body = body.Substring(nl + 1);
+                    }
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return new TranslationResult
+                        {
+                            OriginalText = originalText,
+                            SourceLabel = "GOOGLE TRANSLATE",
+                            ErrorMessage = "Google Translate HTTP " + statusCode
+                        };
+                    }
+
+                    return ParseGoogleResponse(originalText, body, includeDictionary);
                 }
             }
             catch (OperationCanceledException)
@@ -474,7 +512,7 @@ namespace QuickTranslateTR
             {
                 return new TranslationResult
                 {
-                    OriginalText = text,
+                    OriginalText = originalText,
                     SourceLabel = "GOOGLE TRANSLATE",
                     ErrorMessage = "Translation failed: " + ex.Message
                 };
@@ -483,7 +521,20 @@ namespace QuickTranslateTR
 
         private TranslationResult ParseGoogleResponse(string originalText, string jsonBody, bool includeDictionary)
         {
-            var root = _json.DeserializeObject(jsonBody) as object[];
+            object parsed = null;
+            try
+            {
+                parsed = _json.DeserializeObject(jsonBody);
+            }
+            catch { }
+
+            var dictRoot = parsed as Dictionary<string, object>;
+            if (dictRoot != null)
+            {
+                return ParseGoogleObjectResponse(originalText, dictRoot, includeDictionary);
+            }
+
+            var root = parsed as object[];
             if (root == null || root.Length == 0)
             {
                 return new TranslationResult
@@ -581,6 +632,85 @@ namespace QuickTranslateTR
                                 foreach (var term in simpleTerms.OfType<string>().Take(12))
                                 {
                                     group.Entries.Add(new MeaningEntry { Meaning = term, Detail = string.Empty });
+                                }
+                            }
+                        }
+
+                        if (group.Entries.Count > 0)
+                        {
+                            result.OtherMeanings.Add(group);
+                        }
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(result.PrimaryTranslation))
+            {
+                result.ErrorMessage = "No translation found.";
+            }
+
+            return result;
+        }
+
+        private static TranslationResult ParseGoogleObjectResponse(
+            string originalText,
+            Dictionary<string, object> dictRoot,
+            bool includeDictionary)
+        {
+            var sb = new StringBuilder();
+            if (dictRoot.ContainsKey("sentences"))
+            {
+                var sentences = dictRoot["sentences"] as object[];
+                if (sentences != null)
+                {
+                    foreach (var sObj in sentences)
+                    {
+                        var seg = sObj as Dictionary<string, object>;
+                        if (seg != null && seg.ContainsKey("trans") && seg["trans"] is string)
+                        {
+                            sb.Append((string)seg["trans"]);
+                        }
+                    }
+                }
+            }
+
+            string detected = "AUTO";
+            if (dictRoot.ContainsKey("src") && dictRoot["src"] is string && !string.IsNullOrWhiteSpace((string)dictRoot["src"]))
+            {
+                detected = ((string)dictRoot["src"]).ToUpperInvariant();
+            }
+
+            var result = new TranslationResult
+            {
+                OriginalText = originalText,
+                PrimaryTranslation = sb.ToString().Trim(),
+                SourceLabel = includeDictionary ? "GOOGLE DICTIONARY" : "GOOGLE TRANSLATE",
+                DetectedLanguage = detected + " → TR",
+                IsSingleWord = includeDictionary
+            };
+
+            if (includeDictionary && dictRoot.ContainsKey("dict"))
+            {
+                var dictArr = dictRoot["dict"] as object[];
+                if (dictArr != null)
+                {
+                    foreach (var dObj in dictArr)
+                    {
+                        var sec = dObj as Dictionary<string, object>;
+                        if (sec == null) continue;
+                        string pos = sec.ContainsKey("pos") && sec["pos"] is string ? (string)sec["pos"] : "Other";
+                        if (string.IsNullOrWhiteSpace(pos)) pos = "Other";
+                        pos = char.ToUpperInvariant(pos[0]) + pos.Substring(1);
+
+                        var group = new MeaningGroup { Category = pos };
+                        if (sec.ContainsKey("terms"))
+                        {
+                            var terms = sec["terms"] as object[];
+                            if (terms != null)
+                            {
+                                foreach (var t in terms.OfType<string>().Take(12))
+                                {
+                                    group.Entries.Add(new MeaningEntry { Meaning = t, Detail = string.Empty });
                                 }
                             }
                         }

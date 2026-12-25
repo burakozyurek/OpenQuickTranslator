@@ -13,6 +13,7 @@ namespace QuickTranslateTR
         public bool SendOriginalText { get; set; }
         public bool TranslateExplanation { get; set; }
         public bool HideTrayIcon { get; set; }
+        public bool ShowStartupNotification { get; set; }
 
         public LlmSettings()
         {
@@ -23,6 +24,7 @@ namespace QuickTranslateTR
             SendOriginalText = true;
             TranslateExplanation = true;
             HideTrayIcon = false;
+            ShowStartupNotification = true;
         }
 
         public static string GetDefaultModel(string provider)
@@ -36,14 +38,21 @@ namespace QuickTranslateTR
             return "gemini-2.5-flash";
         }
 
+        public static string SettingsDirectoryPath
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "QuickTranslateTR");
+            }
+        }
+
         public static string SettingsFilePath
         {
             get
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "QuickTranslateTR");
-                return Path.Combine(dir, "settings.json");
+                return Path.Combine(SettingsDirectoryPath, "settings.json");
             }
         }
 
